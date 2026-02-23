@@ -1,0 +1,45 @@
+{% extends "core/base.html" %}
+{% block title %}Download papers for '{{ node_result.node.name }}'{% endblock %}
+{% block content %}
+<div class="row">
+    <div class="col-12">
+        <h1>Download papers <small class="text-muted">({{ total_remaining }} remaining)</small></h1>
+    </div>
+</div>
+<div class="row">
+    <div class="col-6">
+        <div class="card">
+            <div class="card-header">
+                Paper details
+            </div>
+            <div class="card-body">
+                <h3>{{ node_result.paper.title }}</h3>
+                <p>{{ node_result.paper.abstract }}</p>
+                <p><strong>URL:</strong> <a href="{{ doi_url }}" target="_blank">{{ doi_url }}</a></p>
+            </div>
+        </div>
+    </div>
+    <div class="col-6">
+        <div class="card">
+            <div class="card-header">
+                Upload PDF
+            </div>
+            <div class="card-body">
+                <form method="post" enctype="multipart/form-data">
+                    {% csrf_token %}
+                    <input type="hidden" name="result_id" value="{{ node_result.id }}">
+                    <div class="mb-3">
+                        <label for="pdf_file" class="form-label">PDF file</label>
+                        <input type="file" class="form-control" id="pdf_file" name="pdf_file" accept=".pdf">
+                    </div>
+                    <div class="d-grid gap-2 d-md-flex justify-content-md-end">
+                        <button type="submit" class="btn btn-success">Upload</button>
+                        <button type="submit" name="unable_upload" value="1" class="btn btn-warning">Unable to download</button>
+                        <button type="submit" name="reject" value="1" class="btn btn-danger">Reject</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

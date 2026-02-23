@@ -1,0 +1,127 @@
+{% extends 'core/base.html' %}
+
+{% block title %}
+Review '{{ node_result.node.name }}' results
+{% endblock %}
+
+{% block extra_head %}
+<script src="https://cdnjs.cloudflare.com/ajax/libs/json-editor/2.15.2/jsoneditor.js" integrity="sha512-Odi69X/i28s3GR3ZQyE+g4ieU30AMOovH50wJbehVMWxVChGa1KCUzyvOXkHfYr/2AQizFRNWI1R6oifT16ouQ==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+{% endblock %}
+
+{% block content %}
+  <div class="row">
+    <div class="col-12">
+      <h1>Review criteria</h1>
+    </div>
+  </div>
+  <div class="row">
+    <div class="col-6">
+      <div class="card">
+        <div class="card-header">Paper</div>
+        <div class="card-body">
+          <a href="{{ node_result.paper.doi_url }}" target="_blank">{{ node_result.paper.doi_url }}</a>
+          <embed src="{% url 'pipeline-get-pdf' node_result.node.pipeline.id node_result.id %}" type="application/pdf" width="100%" height="600px" />
+        </div>
+      </div>
+    </div>
+    <div class="col-6">
+      <div class="card">
+        <div class="card-header">Result</div>
+        <div class="card-body" id="results-view">
+          <p>
+            {% include 'core/render_data.html' with data=node_result.data.data %}
+          </p>
+          <hr />
+          {% for statement in node_result.data.reasoning %}
+            <div class="row mt-2">
+              <div class="col-10">{{ statement.statement }}</div>
+            </div>
+            {% for index_sentence in statement_map|get_item:statement.statement %}
+              <div class="row m-2">
+                <div class="col-10 offset-2">
+                  <i>"{{ index_sentence.text }}"</i>
+                </div>
+              </div>
+            {% endfor %}
+          {% endfor %}
+        </div>
+        <div class="card-body" id="results-edit" style="display: none;">
+        <form method="post" action="{% url 'pipeline-edit-result' node_result.node.pipeline.id node_result.id %}" id="edit-form">
+            {% csrf_token %}
+            <input type="hidden" name="data" id="json_data" />
+            <div id="editor-holder"></div>
+          {{ node_result.data.data|json_script:"start-data" }}
+          {{ node_result.node.extract_schema|json_script:"schema-data" }}
+          <script>
+            const startValue = JSON.parse(document.getElementById('start-data').textContent);
+            const schemaValue = JSON.parse(document.getElementById('schema-data').textContent);
+
+            var editor = new JSONEditor(document.getElementById('editor-holder'), {disable_edit_json: true, disable_properties: true, form_name_root: 'data', startval: startValue, compact: true, theme: 'bootstrap5', schema: schemaValue});
+
+            function submitForm() {
+              document.getElementById('json_data').value = JSON.stringify(editor.getValue());
+              const formData = new FormData(document.getElementById('edit-form'));
+              const reasoningData = [];
+              for (let i = 0; i < formData.getAll('reasoning').length; i++) {
+                console.log(formData.getAll('reasoning')[i]);
+                const statement = formData.getAll('reasoning')[i];
+                const supportingSentences = [];
+                for (let j = 0; j < formData.getAll(`supporting_sentences_${i}`).length; j++) {
+                  console.log(' ' + formData.getAll(`supporting_sentences_${i}`)[j]);
+                  const sentenceIndex = parseInt(formData.getAll(`supporting_sentences_${i}`)[j]);
+                  supportingSentences.push(sentenceIndex);
+                }
+                reasoningData.push({statement: statement, supporting_sentences: supportingSentences});
+              }
+              document.getElementById('reasoning_data').value = JSON.stringify(reasoningData);
+              document.getElementById('edit-form').submit();
+            }
+          </script>
+          <hr/>
+          <label for="reasoning">Reasoning</label>
+          <input type="hidden" name="reasoning_data" id="reasoning_data" value="{}"/>
+          {% for statement in node_result.data.reasoning %}
+            <div class="row mt-2">
+              <div class="col-10">
+                <textarea name="reasoning" class="form-control" rows="3">{{ statement.statement }}</textarea>
+              </div>
+            </div>
+            {% for index_sentence in statement_map|get_item:statement.statement %}
+              <div class="row m-2">
+                <div class="text-end col-1 offset-1">
+                  <input type="checkbox" name="supporting_sentences_{{ forloop.parentloop.counter0 }}" value="{{ index_sentence.index }}" checked />
+                </div>
+                <div class="col-10">
+                  <i>{{ index_sentence.text }}</i>
+                </div>
+              </div>
+            {% endfor %}
+          {% endfor %}
+          <button type="submit" class="btn btn-primary" onclick="submitForm();">Save</button>
+        </form>
+        </div>
+        <div class="card-footer" id="results-footer">
+            <!-- Two options: accept or reject. Reject hides results-view and shows results-edit. Accept saves the reasoning and include status. -->
+            <div class="d-grid gap-2 d-md-flex justify-content-md-end">
+                <script>
+                    /* accept function calls the accept_result endpoint with the node_result id and that's all. We follow the redirect
+                        given by the ajax call */
+                    function accept() {
+                        htmx.ajax('POST', '{% url 'pipeline-accept-result' node_result.node.pipeline.id node_result.id %}',
+                            {
+                                target: 'body',
+                                headers: {
+                                    'X-CSRFToken': '{{ csrf_token }}'
+                                }
+                            }
+                        );
+                    }
+                </script>
+                <button class="btn btn-success btn-sm" onclick="accept();">Accept</button>
+                <button class="btn btn-danger btn-sm" onclick="document.getElementById('results-footer').style.display = 'none'; document.getElementById('results-view').style.display = 'none'; document.getElementById('results-edit').style.display = 'block';">Reject and edit</button>
+            </div>
+        </div>
+      </div>
+    </div>
+  </div>
+{% endblock %}

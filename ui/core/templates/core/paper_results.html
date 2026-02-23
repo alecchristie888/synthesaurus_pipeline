@@ -1,0 +1,105 @@
+{% extends "core/base.html" %}
+
+{% block title %}Results for '{{ paper.title }}'{% endblock %}
+
+{% block content %}
+<div class="row">
+    <div class="col-12">
+        <h1>Paper Results</h1>
+        <div class="card mb-4">
+            <div class="card-header">
+                Paper Information
+            </div>
+            <div class="card-body">
+                <h3>{{ paper.title }}</h3>
+                <p><strong>DOI:</strong> <a href="{{ doi_url }}" target="_blank">{{ paper.external_id }}</a></p>
+                {% if paper.abstract %}
+                    <h5>Abstract</h5>
+                    <p>{{ paper.abstract }}</p>
+                {% endif %}
+                {% if paper.pdf_location %}
+                    <a href="{{ doi_url }}" class="btn btn-primary" target="_blank">View PDF</a>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="row">
+    <div class="col-12">
+        <h2>Pipeline Results</h2>
+        <div class="accordion" id="resultsAccordion">
+            {% for result in results %}
+                {% if result and result.node.node_type != "filter" %}
+                    <div class="accordion-item mb-3">
+                        <h2 class="accordion-header">
+                            <button class="accordion-button" type="button" data-bs-toggle="collapse" data-bs-target="#collapse{{ forloop.counter }}" aria-expanded="true" aria-controls="collapse{{ forloop.counter }}">
+                                {{ result.node.name }} ({{ result.node.node_type|title }})
+                                {% if result.node.node_type == "criteria" and result.data.data.include %}
+                                    <span class="badge rounded-pill text-bg-success ms-2">Include</span>
+                                {% elif result.node.node_type == "criteria" and not result.data.data.include %}
+                                    <span class="badge rounded-pill text-bg-danger ms-2">Exclude</span>
+                                {% endif %}
+                                {% if result.node.number_of_answers > 1 %}
+                                    <span class="badge rounded-pill text-bg-info ms-2">Votes: {{ result.node.number_of_answers }}</span>
+                                {% endif %}
+                            </button>
+                        </h2>
+                        <div id="collapse{{ forloop.counter }}" class="accordion-collapse collapse show" data-bs-parent="#resultsAccordion">
+                            <div class="accordion-body">
+                                {% if result.state == 'F' %}
+                                    <div class="alert alert-danger">Processing failed for this node</div>
+                                {% elif result.state == 'S' %}
+                                    {% if result.node.node_type == "criteria" %}
+                                        <h5>Decision</h5>
+                                        {% if result.data.data.include %}
+                                            <div class="alert alert-success">Include</div>
+                                        {% else %}
+                                            <div class="alert alert-danger">Exclude</div>
+                                        {% endif %}
+                                        
+                                        <h5>Reasoning</h5>
+                                        <p style="white-space: pre-wrap;">{{ result.data.reasoning }}</p>
+                                    {% elif result.node.node_type == "extract" %}
+                                        <h5>Extracted Data</h5>
+                                        {% include 'core/render_data.html' with data=result.data.data %}
+                                        
+                                        <h5>Reasoning</h5>
+                                        {% for statement in result.data.reasoning %}
+                                            <div class="row mt-2">
+                                                <div class="col-12">
+                                                    <strong>{{ statement.statement }}</strong>
+                                                </div>
+                                            </div>
+                                            {% if statement.supporting_sentences %}
+                                                <div class="row mt-1 mb-3">
+                                                    <div class="col-11 offset-1">
+                                                        <em>Supporting evidence:</em>
+                                                        <ul>
+                                                        {% for sentence_index in statement.supporting_sentences %}
+                                                            {% with adjusted_index=sentence_index|add:"-1" %}
+                                                            {% with sentence=result.data.supporting_sentences|index:adjusted_index %}
+                                                            <li><em>"{{ sentence|default:'(No text available)' }}"</em></li>
+                                                            {% endwith %}
+                                                            {% endwith %}
+                                                        {% endfor %}
+                                                        </ul>
+                                                    </div>
+                                                </div>
+                                            {% endif %}
+                                        {% endfor %}
+                                    {% else %}
+                                        <pre>{{ result.data|pprint }}</pre>
+                                    {% endif %}
+                                {% else %}
+                                    <div class="alert alert-warning">Processing status: {{ result.state }}</div>
+                                {% endif %}
+                            </div>
+                        </div>
+                    </div>
+                {% endif %}
+            {% endfor %}
+        </div>
+    </div>
+</div>
+{% endblock %}

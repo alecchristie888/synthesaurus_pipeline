@@ -1,0 +1,347 @@
+{% extends "core/base.html" %}
+
+{% block title %}Pipeline overview{% endblock %}
+
+{% block extra_head %}
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js" integrity="sha512-CQBWl4fJHWbryGE+Pc7UAxWMUMNMWzWxF4SQo9CgkJIN1kx6djDQZjh3Y8SZ1d+6I+1zze6Z7kHXO7q3UyZAWw==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+<style>
+    .stat-widget {
+        background: #fff;
+        padding: 1.25rem;
+        border-radius: 0.375rem;
+        box-shadow: 0 1px 3px rgba(0,0,0,.1);
+        width: 280px;
+    }
+    .widget-title {
+        color: #212529;
+        font-size: 0.875rem;
+        font-weight: 600;
+        margin-bottom: 0.75rem;
+        text-transform: uppercase;
+    }
+    .total {
+        font-size: 2.5rem;
+        font-weight: 700;
+        color: #212529;
+        line-height: 1.2;
+        margin-bottom: 0.5rem;
+    }
+    .range {
+        font-family: SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+        color: #6c757d;
+        font-size: 1rem;
+        margin-bottom: 1rem;
+        padding-bottom: 0.75rem;
+        border-bottom: 1px solid rgba(0,0,0,.1);
+    }
+    .coverage-item {
+        margin: 0.5rem 0;
+    }
+    .coverage-label {
+        display: flex;
+        justify-content: space-between;
+        font-size: 0.8125rem;
+        color: #6c757d;
+        margin-bottom: 0.25rem;
+    }
+    .percentage-value {
+        font-family: SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+        color: #212529;
+    }
+    .progress {
+        height: 8px;
+        margin-top: 2px;
+    }
+    .progress-model {
+        background-color: rgba(220, 53, 69, 0.2);
+    }
+    .progress-model .progress-bar {
+        background-color: rgba(220, 53, 69, 0.6);
+    }
+    .confidence-area {
+        opacity: 0.2;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="row">
+    <div class="col-10">
+        {{ criteria_node.criteria_ranking_data|json_script:"ranking_data" }}
+        <div class="card m-4">
+            <div class="card-body">
+                <div style="height: 600px;">
+                    <canvas id="reviewChart"></canvas>
+                </div>
+            </div>
+        </div>
+    
+        <script>
+            const rankingData = JSON.parse(document.getElementById('ranking_data').textContent);
+    
+            // Get data from the new data structure
+            const papers_per_bucket = rankingData["papers_per_bucket"] || 100;
+            
+            // Use the relevant papers data from the confidence interval
+            const lowPercentiles = rankingData["low_percentiles"] || [];
+            const highPercentiles = rankingData["high_percentiles"] || [];
+            const cumulativeLow = rankingData["cumulative_low"] || [];
+            const cumulativeHigh = rankingData["cumulative_high"] || [];
+            const remainingRelevant = rankingData["remaining_relevant"] || [];
+            const cumulativeRelevant = rankingData["cumulative_relevant"] || [];
+            const modelReviewed = rankingData["model_reviewed"] || [];
+            
+            // Create labels based on papers per bucket
+            const maxBuckets = Math.max(
+                lowPercentiles.length, 
+                highPercentiles.length, 
+                remainingRelevant.length, 
+                modelReviewed.length
+            );
+            const labels = Array.from({length: maxBuckets}, (_, i) => i * papers_per_bucket);
+    
+            // Chart configuration
+            const config = {
+                type: 'line',
+                data: {
+                    labels: labels,
+                    datasets: [
+                        {
+                            label: 'Expected Relevant Papers (Median)',
+                            data: remainingRelevant,
+                            borderColor: 'rgb(0, 0, 0)',
+                            borderWidth: 2,
+                            fill: false,
+                            tension: 0.1,
+                            pointRadius: 0,
+                            order: 1
+                        },
+                        {
+                            label: 'Upper Bound',
+                            data: highPercentiles,
+                            borderColor: 'rgba(0, 0, 0, 0.5)',
+                            borderWidth: 1,
+                            borderDash: [5, 5],
+                            fill: false,
+                            tension: 0.1,
+                            pointRadius: 0,
+                            order: 2
+                        },
+                        {
+                            label: 'Lower Bound',
+                            data: lowPercentiles,
+                            borderColor: 'rgba(0, 0, 0, 0.5)',
+                            borderWidth: 1,
+                            borderDash: [5, 5],
+                            fill: false,
+                            tension: 0.1,
+                            pointRadius: 0,
+                            order: 3
+                        },
+                        {
+                            label: 'Confidence Interval',
+                            data: highPercentiles,
+                            backgroundColor: 'rgba(0, 0, 0, 0.1)',
+                            borderColor: 'transparent',
+                            fill: {
+                                target: '+1', // Fill to the next dataset
+                                above: 'rgba(0, 0, 0, 0.1)',
+                            },
+                            tension: 0.1,
+                            pointRadius: 0,
+                            order: 4
+                        },
+                        {
+                            label: 'Model Reviewed',
+                            data: modelReviewed,
+                            backgroundColor: 'rgba(255, 0, 0, 0.2)',
+                            borderColor: 'rgb(255, 0, 0)',
+                            borderWidth: 1,
+                            fill: true,
+                            tension: 0.1,
+                            pointRadius: 0,
+                            order: 0
+                        }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    interaction: {
+                        mode: 'index',
+                        intersect: false,
+                    },
+                    plugins: {
+                        title: {
+                            display: true,
+                            text: 'Paper Review Distribution with Confidence Intervals',
+                            font: {
+                                size: 16,
+                                weight: 'bold'
+                            }
+                        },
+                        tooltip: {
+                            callbacks: {
+                                label: function(context) {
+                                    const label = context.dataset.label || '';
+                                    const value = context.parsed.y || 0;
+                                    const index = context.dataIndex;
+                                    
+                                    if (label === 'Expected Relevant Papers (Median)' && index < remainingRelevant.length) {
+                                        return `${label}: ${value} (Cumulative: ${cumulativeRelevant[index]})`;
+                                    }
+                                    if (label === 'Upper Bound' && index < highPercentiles.length) {
+                                        return `${label}: ${value} (Cumulative: ${cumulativeHigh[index]})`;
+                                    }
+                                    if (label === 'Lower Bound' && index < lowPercentiles.length) {
+                                        return `${label}: ${value} (Cumulative: ${cumulativeLow[index]})`;
+                                    }
+                                    if (label === 'Model Reviewed') {
+                                        return `${label}: ${value}`;
+                                    }
+                                    return `${label}: ${value}`;
+                                }
+                            }
+                        },
+                        legend: {
+                            labels: {
+                                filter: function(item) {
+                                    // Hide the "Confidence Interval" dataset from the legend
+                                    return item.text !== 'Confidence Interval';
+                                }
+                            }
+                        }
+                    },
+                    scales: {
+                        x: {
+                            display: true,
+                            title: {
+                                display: true,
+                                text: 'Number of Papers Reviewed'
+                            },
+                            grid: {
+                                display: true,
+                                color: 'rgba(0, 0, 0, 0.1)',
+                                drawTicks: false
+                            },
+                            ticks: {
+                                maxTicksLimit: 20,
+                                callback: function(value, index) {
+                                    // Use the actual calculated label value
+                                    return labels[index];
+                                }
+                            }
+                        },
+                        y: {
+                            display: true,
+                            title: {
+                                display: true,
+                                text: 'Relevant Papers'
+                            },
+                            beginAtZero: true,
+                            grid: {
+                                display: true,
+                                color: 'rgba(0, 0, 0, 0.1)'
+                            }
+                        }
+                    }
+                }
+            };
+    
+            // Create the chart
+            const ctx = document.getElementById('reviewChart');
+            new Chart(ctx, config);
+        </script>        
+    </div>
+    <div class="col-2">
+        <div class="stat-widget m-4">
+            <div class="widget-title">Expected Relevant Papers</div>
+            <div class="total">{{ criteria_node.criteria_ranking_data.total_relevant|floatformat:0 }}</div>
+            <div class="range">{{ criteria_node.criteria_ranking_data.total_percentiles.0|floatformat:0 }} - {{ criteria_node.criteria_ranking_data.total_percentiles.1|floatformat:0 }}</div>
+                        
+            <div class="coverage-item">
+                <div class="coverage-label">
+                    <span>Model Coverage</span>
+                    <span class="percentage-value">{{ criteria_node.criteria_ranking_data.percentage_found|multiply:100|floatformat:2 }}%</span>
+                </div>
+                <div class="progress progress-model">
+                    <div class="progress-bar" role="progressbar" style="width: {{ criteria_node.criteria_ranking_data.percentage_found|multiply:100|floatformat:2 }}%"></div>
+                </div>
+            </div>
+
+            <div class="coverage-item mt-3">
+                <div class="coverage-label">
+                    <span>Found Papers</span>
+                    <span class="percentage-value">{{ criteria_node.criteria_ranking_data.total_found }}</span>
+                </div>
+            </div>
+        </div>                
+    </div>
+</div>
+<div class="row">
+    {% for node in nodes %}
+    <div class="col-4">
+        <div class="card m-4">
+            <div class="card-header">
+            {{ node.node_type|title }}
+            </div>
+            <div class="card-body">
+            <h5 class="card-title">{{ node.name }}</h5>
+            <p class="card-text">
+                <div class="row">
+                {% if node.node_type == "criteria" %}
+                <div class="col-4">
+                    <strong>Inclusion</strong>
+                </div>
+                <div class="col-8">
+                    {{ node.criteria_inclusion|truncatechars:128 }}
+                </div>
+                {% elif node.node_type == "extract" %}
+                <div class="col-4">
+                    <strong>Extraction</strong>
+                </div>
+                <div class="col-8">
+                    {{ node.extract_short_description|truncatechars:128 }}
+                </div>
+                {% elif node.node_type == "filter" %}
+                <div class="col-4">
+                    <strong>Filter</strong>
+                </div>
+                <div class="col-8">
+                {{ node.filter_expression }}
+                </div>
+                {% elif node.node_type == "output" %}
+                {% endif %}
+                </div>
+            </p>
+            </div>
+            <div class="card-footer">
+                {% if node.node_type == "filter" %}
+                <div class="d-grid gap-2 d-md-flex justify-content-md-between align-items-center">
+                    <span>{{ node.get_papers_to_process.count }} papers to process</span>
+                    <span>{{ node.get_unreviewed_results.count }} passed filter</span>
+                </div>
+                {% elif node.node_type == "output" %}
+                <div class="d-grid gap-2 d-md-flex justify-content-md-between align-items-center">
+                    <span>{{ node.get_papers_to_process.count }} results</span>
+                    <a href="{% url 'pipeline-generate-csv' node.pipeline.id %}" class="btn btn-primary btn-sm">Download <span class="badge text-bg-secondary">{{ node.get_papers_to_process.count }}</span></a>
+                </div>
+                {% else %}
+                <div class="d-grid gap-2 d-md-flex justify-content-md-between align-items-center">
+                    <span>{{ node.get_papers_to_process.count }} papers to process</span>
+                    <span>
+                    <a href="{% url 'pipeline-review' node.pipeline.id node.id %}" class="btn btn-primary btn-sm">Review <span class="badge text-bg-secondary">{{ node.get_unreviewed_results.count }}</span></a>
+                    {% with papers_to_download=node.get_papers_needing_download %}
+                        {% if papers_to_download > 0 %}
+                            <a href="{% url 'pipeline-download-papers' node.pipeline.id node.id %}" class="btn btn-info btn-sm">Download Papers <span class="badge text-bg-secondary">{{ papers_to_download }}</span></a>
+                        {% endif %}
+                    {% endwith %}
+                    </span>
+                </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+    {% endfor %}
+</div>
+{% endblock %}

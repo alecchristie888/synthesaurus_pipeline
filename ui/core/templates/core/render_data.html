@@ -1,0 +1,26 @@
+{% load data_types %}
+{% for key, value in data.items %}
+    {% if value|is_dict %}
+        <strong>{{ key|camel_case_to_words }}:</strong>
+        <ul>
+            {% include "core/render_data.html" with data=value %}
+        </ul>
+    {% elif value|is_list %}
+        <strong>{{ key|camel_case_to_words }}:</strong>
+        <ul>
+            {% for item in value %}
+                {% if item|is_dict %}
+                    <li>
+                        <ul>
+                            {% include "core/render_data.html" with data=item %}
+                        </ul>
+                    </li>
+                {% else %}
+                    <li>{{ item }}</li>
+                {% endif %}
+            {% endfor %}
+        </ul>
+    {% else %}
+        <strong>{{ key|camel_case_to_words }}:</strong>&nbsp;{{ value }}<br/>
+    {% endif %}
+{% endfor %}

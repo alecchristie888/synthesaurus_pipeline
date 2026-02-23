@@ -1,0 +1,75 @@
+{% extends "core/base.html" %}
+
+{% block title %}Review '{{ node_result.node.name }}' results{% endblock %}
+
+{% block extra_head %}
+{% endblock %}
+
+{% block content %}
+<div class="row">
+    <div class="col-12">
+        <h1>Review criteria</h1>
+    </div>
+</div>
+<div class="row">
+    <div class="col-6">
+        <div class="card">
+            <div class="card-header">
+                Paper details
+            </div>
+            <div class="card-body">
+                <h3>{{ node_result.paper.title }}</h3>
+                <p>{{ node_result.paper.abstract }}</p>
+            </div>
+        </div>
+    </div>
+    <div class="col-6">
+        <div class="card">
+            <div class="card-header">
+                Result
+            </div>
+            <div class="card-body" id="results-view">
+                <h3>Reasoning</h3>
+                <p style="white-space: pre-wrap;">{{ node_result.data.reasoning }}</p>
+                <p>
+                    {% if node_result.data.data.include %}
+                        <span class="badge rounded-pill text-bg-success">Include</span>
+                    {% else %}
+                        <span class="badge rounded-pill text-bg-danger">Exclude</span>
+                    {% endif %}
+                </p>
+            </div>
+            <div class="card-body" id="results-edit" style="display: none;">
+                <form method="post" action="{% url 'pipeline-edit-result' node_result.node.pipeline.id node_result.id %}">
+                    {% csrf_token %}
+                    <div class="mb-3">
+                        <label for="reasoning" class="form-label">Reasoning</label>
+                        <textarea class="form-control" id="reasoning" name="reasoning" rows="10">{{ node_result.data.reasoning }}</textarea>
+                    </div>
+                    <div class="mb-3 form-check">
+                        <input type="checkbox" class="form-check-input" id="include" name="include" {% if not node_result.data.data.include %}checked{% endif %}>
+                        <label class="form-check-label" for="include">Include</label>
+                    </div>
+                    <button type="submit" class="btn btn-primary">Save</button>
+                </form>
+            </div>
+            <div class="card-footer" id="results-footer">
+                <div class="d-grid gap-2 d-md-flex justify-content-md-end">
+                    <script>
+                        function accept() {
+                            htmx.ajax('POST', '{% url 'pipeline-accept-result' node_result.node.pipeline.id node_result.id %}', {
+                                target: 'body',
+                                headers: {
+                                    'X-CSRFToken': '{{ csrf_token }}'
+                                }
+                            });
+                        }
+                    </script>
+                    <button class="btn btn-success btn-sm" onclick="accept();">Accept</button>
+                    <button class="btn btn-danger btn-sm" onclick="document.getElementById('results-footer').style.display = 'none'; document.getElementById('results-view').style.display = 'none'; document.getElementById('results-edit').style.display = 'block';">Reject and edit</button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

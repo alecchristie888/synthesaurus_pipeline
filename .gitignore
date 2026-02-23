@@ -1,0 +1,9 @@
+db
+data
+**/__pycache__
+**/*.log
+processing/run_id.txt
+tmp
+processing/providers.toml
+processing/debug
+venv
